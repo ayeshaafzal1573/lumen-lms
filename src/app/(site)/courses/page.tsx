@@ -7,7 +7,7 @@ import { CourseCard } from "@/components/course-card";
 import { EmptyState } from "@/components/ui";
 import { SearchIcon } from "@/components/icons";
 
-export const metadata: Metadata = { title: "Catalog" };
+export const metadata: Metadata = { title: "Course catalog", description: "Browse published courses — enrollment is free and instant.", alternates: { canonical: "/courses" } };
 
 export default async function Catalog({ searchParams }: { searchParams: Promise<{ q?: string; category?: string }> }) {
   const { q = "", category = "" } = await searchParams;

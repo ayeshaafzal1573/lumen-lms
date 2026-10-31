@@ -1,6 +1,7 @@
 import type { Metadata, Viewport } from "next";
 import { Noto_Nastaliq_Urdu, Plus_Jakarta_Sans } from "next/font/google";
 import { getI18n } from "@/lib/i18n/server";
+import { siteUrl } from "@/lib/site-url";
 import { I18nProvider } from "@/components/i18n-provider";
 import "./globals.css";
 
@@ -8,6 +9,9 @@ const jakarta = Plus_Jakarta_Sans({ subsets: ["latin"], variable: "--font-jakart
 const nastaliq = Noto_Nastaliq_Urdu({ subsets: ["arabic"], variable: "--font-nastaliq", weight: ["400", "600", "700"], preload: false });
 
 export const metadata: Metadata = {
+  metadataBase: new URL(siteUrl()),
+  openGraph: { type: "website", siteName: "Lumen" },
+  twitter: { card: "summary_large_image" },
   title: { default: "Lumen — learning for schools, colleges & universities", template: "%s · Lumen" },
   description: "A calm, modern LMS for courses, attendance, timetables, assignments, quizzes, gradebooks, parents and certificates.",
   applicationName: "Lumen",

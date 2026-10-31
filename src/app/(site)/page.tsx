@@ -1,3 +1,4 @@
+import type { Metadata } from "next";
 import Image from "next/image";
 import Link from "next/link";
 import { prisma } from "@/lib/db";
@@ -29,6 +30,8 @@ import {
   SparkIcon,
   TableIcon,
 } from "@/components/icons";
+
+export const metadata: Metadata = { alternates: { canonical: "/" } };
 
 export default async function Home() {
   const { t } = await getI18n();

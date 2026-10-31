@@ -7,6 +7,7 @@ import { getCurrentUser } from "@/lib/auth/user";
 import { getI18n } from "@/lib/i18n/server";
 import type { MessageKey } from "@/lib/i18n/dictionaries";
 import { toEmbedUrl } from "@/lib/utils";
+import { siteUrl } from "@/lib/site-url";
 import { Markdown } from "@/components/markdown";
 import { SubmitButton } from "@/components/form";
 import { LiteVideo } from "@/components/video";
@@ -27,7 +28,14 @@ async function load(slug: string) {
 
 export async function generateMetadata({ params }: { params: Promise<{ slug: string }> }): Promise<Metadata> {
   const course = await load((await params).slug);
-  return course ? { title: course.title, description: course.summary } : {};
+  if (!course) return {};
+  return {
+    title: course.title,
+    description: course.summary,
+    alternates: { canonical: `/courses/${course.slug}` },
+    robots: course.status === "PUBLISHED" ? undefined : { index: false },
+    openGraph: { title: course.title, description: course.summary, url: `/courses/${course.slug}`, images: course.coverImage ? [course.coverImage] : undefined },
+  };
 }
 
 function ytId(url: string | null) {
@@ -49,8 +57,24 @@ export default async function CoursePage({ params }: { params: Promise<{ slug: s
   const previewId = preview ? ytId(preview.videoUrl) : null;
   const days = t("days.short").split(",");
 
+  const jsonLd = {
+    "@context": "https://schema.org",
+    "@type": "Course",
+    name: course.title,
+    description: course.summary,
+    url: siteUrl(`/courses/${course.slug}`),
+    ...(course.code ? { courseCode: course.code } : {}),
+    image: course.coverImage || undefined,
+    educationalLevel: course.level,
+    provider: { "@type": "Organization", name: "Lumen", sameAs: siteUrl("/") },
+    instructor: { "@type": "Person", name: course.instructor.name },
+    offers: { "@type": "Offer", category: "Free", price: 0, priceCurrency: "USD" },
+    hasCourseInstance: { "@type": "CourseInstance", courseMode: "online", courseWorkload: `PT${Math.max(1, Math.round(minutes / 60))}H` },
+  };
+
   return (
     <div>
+      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd).replace(/</g, "\\u003c") }} />
       <section className="relative">
         <Cover color={course.coverColor} title={course.title} image={course.coverImage} className="h-64 sm:h-80" priority />
         <div className="absolute inset-0 bg-gradient-to-t from-page via-page/40 to-transparent" />
