@@ -12,11 +12,11 @@
 - Improvement: requires >=5 comparable items; modest/no improvement escalates to review.
 
 ## Latency
-- Not measured in this round; provider (Z.ai) intermittently 429/503. Model calls bounded by 25s timeout and 4 steps.
+- Mentor endpoint responds in ~6s with gemini-2.5-flash; model calls bounded by 25s timeout and 4 steps.
 
 ## Limitations
 - Scheduler not implemented (on-demand scan only).
 - Semantic retrieval not implemented.
 - Quota is instance-local.
-- No real Gemini smoke test (mocks only).
+- Gemini smoke test passed: mentor endpoint returns a real answer with gemini-2.5-flash (thoughtSignature, additionalProperties sanitization, base URL fix applied).
 - Learning outcome claims require empirical validation; demo uses synthetic data.

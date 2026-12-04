@@ -10,7 +10,7 @@ export type ToolDefinition = {
   function: { name: string; description: string; parameters: Record<string, unknown> };
 };
 
-export type ToolCall = { id: string; name: string; arguments: string };
+export type ToolCall = { id: string; name: string; arguments: string; thoughtSignature?: string };
 
 export type ModelMessage =
   | { role: "system"; content: string }
@@ -118,7 +118,9 @@ function toGeminiParts(message: ModelMessage): unknown[] {
     for (const call of message.toolCalls) {
       let args: unknown = {};
       try { args = JSON.parse(call.arguments || "{}"); } catch { args = {}; }
-      parts.push({ functionCall: { name: call.name, args } });
+      const fc: Record<string, unknown> = { functionCall: { name: call.name, args } };
+      if (call.thoughtSignature) fc.thoughtSignature = call.thoughtSignature;
+      parts.push(fc);
     }
     if (parts.length === 0) parts.push({ text: "" });
     return parts;
@@ -129,6 +131,19 @@ function toGeminiParts(message: ModelMessage): unknown[] {
     return [{ functionResponse: { name: message.name, response: { result } } }];
   }
   return [{ text: message.content }];
+}
+
+function sanitizeSchema(value: unknown): unknown {
+  if (Array.isArray(value)) return value.map(sanitizeSchema);
+  if (value && typeof value === "object") {
+    const out: Record<string, unknown> = {};
+    for (const [k, v] of Object.entries(value as Record<string, unknown>)) {
+      if (k === "additionalProperties" || k === "$schema" || k === "title") continue;
+      out[k] = sanitizeSchema(v);
+    }
+    return out;
+  }
+  return value;
 }
 
 function createGeminiChatModel(config: AiConfig, fetchImpl: typeof fetch = fetch): ChatModel {
@@ -158,7 +173,7 @@ function createGeminiChatModel(config: AiConfig, fetchImpl: typeof fetch = fetch
             functionDeclarations: tools.map((t) => ({
               name: t.function.name,
               description: t.function.description,
-              parameters: t.function.parameters,
+              parameters: sanitizeSchema(t.function.parameters),
             })),
           },
         ];
@@ -186,13 +201,17 @@ function createGeminiChatModel(config: AiConfig, fetchImpl: typeof fetch = fetch
         const parts = data.candidates?.[0]?.content?.parts ?? [];
         const textParts = parts.filter((p: any) => typeof p?.text === "string").map((p: any) => p.text).join("");
         const calls = parts
-          .map((p: any) => p?.functionCall)
-          .filter(Boolean)
-          .map((fc: any, idx: number) => ({
-            id: `gemini_${fc.name}_${idx}`,
-            name: String(fc.name),
-            arguments: JSON.stringify(fc.args ?? {}),
-          }));
+          .map((p: any, idx: number) => {
+            const fc = p?.functionCall;
+            if (!fc) return null;
+            return {
+              id: `gemini_${fc.name}_${idx}`,
+              name: String(fc.name),
+              arguments: JSON.stringify(fc.args ?? {}),
+              thoughtSignature: typeof p?.thoughtSignature === "string" ? p.thoughtSignature : undefined,
+            };
+          })
+          .filter(Boolean) as ToolCall[];
         return { content: textParts || null, toolCalls: calls };
       } catch (error) {
         if (error instanceof AiUnavailableError) throw error;

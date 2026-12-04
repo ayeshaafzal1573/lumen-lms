@@ -15,7 +15,7 @@ export type AiConfig = {
 
 export const DEFAULT_MODEL = "gpt-4o-mini";
 export const DEFAULT_BASE_URL = "https://api.openai.com/v1";
-export const DEFAULT_GEMINI_MODEL = "gemini-2.0-flash";
+export const DEFAULT_GEMINI_MODEL = "gemini-2.5-flash";
 export const DEFAULT_GEMINI_BASE_URL = "https://generativelanguage.googleapis.com/v1beta";
 
 function intFrom(value: string | undefined, fallback: number, min: number, max: number) {
@@ -36,7 +36,11 @@ export function readAiConfig(env: Record<string, string | undefined> = process.e
   const model = (env.LUMEN_AI_MODEL ?? "").trim();
   const defaultModel = provider === "gemini" ? DEFAULT_GEMINI_MODEL : DEFAULT_MODEL;
   const defaultBase = provider === "gemini" ? DEFAULT_GEMINI_BASE_URL : DEFAULT_BASE_URL;
-  const baseUrlRaw = (env.LUMEN_AI_BASE_URL ?? "").trim();
+  // LUMEN_AI_BASE_URL is the OpenAI-compatible base; it must not override the Gemini endpoint.
+  const baseUrlRaw =
+    provider === "gemini"
+      ? (env.GEMINI_BASE_URL ?? "").trim()
+      : (env.LUMEN_AI_BASE_URL ?? "").trim();
   return {
     provider,
     apiKey,
