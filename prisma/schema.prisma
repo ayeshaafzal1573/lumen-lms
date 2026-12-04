@@ -55,6 +55,8 @@ model User {
   attendance     Attendance[]
   children       ParentLink[]     @relation("ParentOf")
   guardians      ParentLink[]     @relation("ChildOf")
+  studyPlans     StudyPlan[]
+  aiEvents       AiAuditEvent[]
 }
 
 model ParentLink {
@@ -359,4 +361,54 @@ model Attendance {
 
   @@unique([sessionId, userId])
   @@index([userId])
+}
+
+// ─── Lumen AI (mentor) ───────────────────────────────────────────────
+
+/// A study plan produced by the AI mentor. The agent can only create PROPOSED plans;
+/// a PROPOSED plan becomes SAVED only after the student confirms it in the app.
+/// `status` is a plain string (PROPOSED | SAVED | EXPIRED) to keep the enum surface small.
+model StudyPlan {
+  id        String    @id @default(cuid())
+  userId    String
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  /// The course the plan was scoped to, if any. Not a foreign key: the plan outlives a course.
+  courseId  String?
+  title     String
+  summary   String    @default("")
+  status    String    @default("PROPOSED")
+  expiresAt DateTime
+  savedAt   DateTime?
+  createdAt DateTime  @default(now())
+
+  tasks StudyPlanTask[]
+
+  @@index([userId, status, createdAt])
+}
+
+model StudyPlanTask {
+  id       String    @id @default(cuid())
+  planId   String
+  plan     StudyPlan @relation(fields: [planId], references: [id], onDelete: Cascade)
+  title    String
+  detail   String    @default("")
+  minutes  Int       @default(15)
+  position Int
+
+  @@index([planId, position])
+}
+
+/// Append-only audit trail for AI activity. Never stores prompts, answers or student content.
+model AiAuditEvent {
+  id        String   @id @default(cuid())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  requestId String
+  type      String
+  tool      String?
+  ok        Boolean  @default(true)
+  detail    String   @default("")
+  createdAt DateTime @default(now())
+
+  @@index([userId, createdAt])
 }

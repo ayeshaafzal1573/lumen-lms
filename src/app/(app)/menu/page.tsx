@@ -6,7 +6,7 @@ import { getI18n } from "@/lib/i18n/server";
 import type { MessageKey } from "@/lib/i18n/dictionaries";
 import { LanguageSwitcher, ThemeToggle } from "@/components/preferences";
 import { Avatar, Card, IconTile, type Tone } from "@/components/ui";
-import { AwardIcon, BookIcon, CalendarIcon, ChalkIcon, CompassIcon, LogoutIcon, SettingsIcon, ShieldIcon, TableIcon, UserIcon, UsersIcon } from "@/components/icons";
+import { AwardIcon, BookIcon, CalendarIcon, ChalkIcon, CompassIcon, LogoutIcon, SettingsIcon, ShieldIcon, SparkIcon, TableIcon, UserIcon, UsersIcon } from "@/components/icons";
 
 export const metadata: Metadata = { title: "Menu" };
 
@@ -16,6 +16,7 @@ export default async function MenuPage() {
   const { t } = await getI18n();
   const tiles: { href: string; label: MessageKey; icon: React.ReactNode; tone: Tone; show: boolean }[] = [
     { href: "/my-courses", label: "nav.myCourses", icon: <BookIcon />, tone: "mint", show: user.role === "STUDENT" },
+    { href: "/mentor", label: "nav.mentor", icon: <SparkIcon />, tone: "lilac", show: true },
     { href: "/teach", label: "nav.teach", icon: <ChalkIcon />, tone: "mint", show: user.role === "INSTRUCTOR" || user.role === "ADMIN" },
     { href: "/timetable", label: "nav.timetable", icon: <TableIcon />, tone: "sky", show: user.role !== "PARENT" },
     { href: "/calendar", label: "nav.calendar", icon: <CalendarIcon />, tone: "butter", show: true },

@@ -2,7 +2,7 @@
 
 A modern, full-stack **Learning Management System** for **schools, colleges and universities**. It covers lessons, attendance, timetables, assignments, quizzes, gradebooks, a parent portal and verifiable certificates, with English/اردو (RTL) and light/dark themes.
 
-> **Live demo:** one-click sign-in as Student, Teacher, Parent or Admin from the login page (all demo passwords are `password123`).
+> **Live demo:** <https://lumen-lms-864161443017.asia-south1.run.app> — one-click sign-in as Student, Teacher, Parent or Admin from the login page (all demo passwords are `password123`).
 
 ## Highlights
 
@@ -33,6 +33,66 @@ npm run dev          # http://localhost:3000
 ```
 
 `npm run dev` compiles each page the first time you open it. To see real speed, run `npm run build && npm start`.
+
+## Lumen AI mentor
+
+The student mentor lives in the app (`/mentor`) and answers from the signed-in student's own
+records through four read-only tools: progress, grades, pending work and a keyword search over
+enrolled course lessons. It never writes grades, attendance or enrollment, and a suggested study
+plan is only stored after the student confirms it in the UI.
+
+```bash
+# server-side only; leave empty to run the LMS without AI
+LUMEN_AI_API_KEY=""          # any OpenAI-compatible key
+LUMEN_AI_BASE_URL="https://api.openai.com/v1"
+LUMEN_AI_MODEL="gpt-4o-mini"
+```
+
+The student identity always comes from the session cookie, never from the model. Each request is
+bounded (model turns, tool calls, timeout, per-user quota) and tools, plans and confirmations live
+in `src/lib/ai/`. Design notes and the repository audit are in
+[docs/lumen-ai-phase-0.md](docs/lumen-ai-phase-0.md).
+
+```bash
+npm test        # agent + confirmation tests (node:test, no API key needed)
+```
+
+## Deploy to Google Cloud Run
+
+The repo ships a `Dockerfile`, so Cloud Run builds it from source without any local tooling. Every page
+is rendered on demand, so the image build never touches the database; `DATABASE_URL` and
+`DATABASE_AUTH_TOKEN` are read at runtime and the app listens on `PORT` (8080 in the image).
+
+Cloud Run needs the three AI tables, which `prisma db push` cannot reach over `libsql://`. The
+additive, idempotent migration in `scripts/apply-ai-schema.mjs` creates them and nothing else:
+
+```bash
+DATABASE_URL="libsql://…" DATABASE_AUTH_TOKEN="…" npm run db:apply-ai
+```
+
+1. In [Cloud Shell](https://console.cloud.google.com/cloudshell?project=gdp-event-xtjfg7), upload the
+   project archive (it excludes `node_modules`, `.next`, `.env` and the local database) and unpack it:
+   ```bash
+   unzip lumen-lms-deploy.zip -d lumen-lms && cd lumen-lms
+   ```
+2. Deploy with the helper script, passing the same values as your `.env`:
+   ```bash
+   DATABASE_URL="libsql://…" DATABASE_AUTH_TOKEN="…" LUMEN_AI_API_KEY="…" \
+     bash scripts/deploy-cloud-run.sh
+   ```
+   It targets project `gdp-event-xtjfg7`, region `asia-south1` and a public (unauthenticated) service.
+   To do it by hand instead:
+   ```bash
+   gcloud config set project gdp-event-xtjfg7
+   gcloud services enable run.googleapis.com cloudbuild.googleapis.com artifactregistry.googleapis.com
+   gcloud run deploy lumen-lms --source . --region asia-south1 --allow-unauthenticated \
+     --memory 1Gi --set-env-vars "DATABASE_URL=libsql://…,DATABASE_AUTH_TOKEN=…,LUMEN_AI_API_KEY=…"
+   ```
+3. Open the printed service URL, sign in with a demo account (`password123`) and check `/mentor`.
+
+A public Cloud Run service means anyone with the URL can use the demo accounts, so treat the data as
+throwaway. Without `LUMEN_AI_API_KEY` the rest of the LMS works normally and `/mentor` shows its
+"AI not configured" state.
 
 ## Deploy to Vercel
 

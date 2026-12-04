@@ -24,6 +24,7 @@ import {
   SearchIcon,
   SettingsIcon,
   ShieldIcon,
+  SparkIcon,
   TableIcon,
   UserIcon,
   UsersIcon,
@@ -40,14 +41,15 @@ export default async function AppLayout({ children }: { children: React.ReactNod
   const alerts: NavItem = { href: "/notifications", label: t("nav.notifications"), icon: <BellIcon />, badge: unread };
   const catalog: NavItem = { href: "/courses", label: t("nav.catalog"), icon: <CompassIcon /> };
   const myCourses: NavItem = { href: "/my-courses", label: t("nav.myCourses"), icon: <BookIcon /> };
+  const mentor: NavItem = { href: "/mentor", label: t("nav.mentor"), icon: <SparkIcon /> };
   const teach: NavItem = { href: "/teach", label: t("nav.teach"), icon: <ChalkIcon /> };
 
   const main: NavItem[] =
     user.role === "PARENT"
-      ? [home, calendar, alerts]
+      ? [home, mentor, calendar, alerts]
       : user.role === "STUDENT"
-        ? [home, myCourses, timetable, calendar, catalog, alerts, { href: "/certificates", label: t("nav.certificates"), icon: <AwardIcon /> }]
-        : [home, teach, timetable, calendar, catalog, alerts];
+        ? [home, myCourses, mentor, timetable, calendar, catalog, alerts, { href: "/certificates", label: t("nav.certificates"), icon: <AwardIcon /> }]
+        : [home, teach, mentor, timetable, calendar, catalog, alerts];
 
   const sections: { title?: string; items: NavItem[] }[] = [{ items: main }];
   if (user.role === "ADMIN") {
@@ -64,10 +66,10 @@ export default async function AppLayout({ children }: { children: React.ReactNod
 
   const mobile: NavItem[] =
     user.role === "PARENT"
-      ? [home, calendar, alerts, { href: "/profile", label: t("nav.profile"), icon: <UserIcon /> }]
+      ? [home, mentor, calendar, alerts, { href: "/profile", label: t("nav.profile"), icon: <UserIcon /> }]
       : user.role === "STUDENT"
         ? [home, myCourses, timetable, alerts, { href: "/menu", label: t("nav.more"), icon: <GridIcon /> }]
-        : [home, teach, timetable, alerts, { href: "/menu", label: t("nav.more"), icon: <GridIcon /> }];
+        : [home, teach, mentor, alerts, { href: "/menu", label: t("nav.more"), icon: <GridIcon /> }];
 
   const InstIcon = settings.institutionType === "SCHOOL" ? SchoolIcon : settings.institutionType === "COLLEGE" ? BuildingIcon : CapIcon;
 

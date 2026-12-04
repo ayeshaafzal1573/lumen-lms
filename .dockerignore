@@ -1,0 +1,11 @@
+node_modules
+.next
+.git
+.env
+.env.local
+dev.db
+dev.db-journal
+prisma/schema.sql
+docs
+*.log
+tsconfig.tsbuildinfo

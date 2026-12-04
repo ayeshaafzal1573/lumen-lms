@@ -4,7 +4,7 @@ import { NextResponse, type NextRequest } from "next/server";
  * Fast, cookie-presence gate for signed-in areas. The real session validation
  * (database lookup, role checks) happens in layouts, pages and server actions.
  */
-const PROTECTED = ["/dashboard", "/learn", "/teach", "/admin", "/calendar", "/timetable", "/notifications", "/profile", "/certificates", "/children", "/menu", "/my-courses"];
+const PROTECTED = ["/dashboard", "/learn", "/teach", "/admin", "/calendar", "/timetable", "/notifications", "/profile", "/certificates", "/children", "/menu", "/my-courses", "/mentor"];
 
 export function proxy(request: NextRequest) {
   const { pathname } = request.nextUrl;
@@ -15,5 +15,5 @@ export function proxy(request: NextRequest) {
 }
 
 export const config = {
-  matcher: ["/dashboard/:path*", "/learn/:path*", "/teach/:path*", "/admin/:path*", "/calendar", "/timetable", "/notifications", "/profile", "/certificates/:path*", "/children/:path*", "/menu", "/my-courses"],
+  matcher: ["/dashboard/:path*", "/learn/:path*", "/teach/:path*", "/admin/:path*", "/calendar", "/timetable", "/notifications", "/profile", "/certificates/:path*", "/children/:path*", "/menu", "/my-courses", "/mentor"],
 };
