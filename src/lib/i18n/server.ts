@@ -2,7 +2,7 @@ import "server-only";
 import { cache } from "react";
 import { cookies } from "next/headers";
 import { prisma } from "@/lib/db";
-import type { InstitutionType } from "@/generated/prisma/enums";
+import type { InstitutionType } from "@/generated/prisma";
 import { en, ur, type MessageKey } from "@/lib/i18n/dictionaries";
 import { interpolate, termsFor, type Locale } from "@/lib/i18n/terms";
 

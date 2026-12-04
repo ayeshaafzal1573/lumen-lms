@@ -8,6 +8,9 @@ const securityHeaders = [
 
 const nextConfig: NextConfig = {
   poweredByHeader: false,
+  // Force bundling of packages that Next.js externalizes by default so they
+  // work in the Cloudflare Workers runtime (no node_modules at runtime).
+  transpilePackages: ['@libsql/client', 'libsql', '@prisma/adapter-libsql'],
   // Never ship readable source to the browser; the client only receives minified bundles.
   productionBrowserSourceMaps: false,
   images: {

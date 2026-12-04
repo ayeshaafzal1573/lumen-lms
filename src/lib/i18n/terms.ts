@@ -1,4 +1,4 @@
-import type { InstitutionType } from "@/generated/prisma/enums";
+import type { InstitutionType } from "@/generated/prisma";
 
 export type Locale = "en" | "ur";
 export const LOCALES: { code: Locale; label: string }[] = [

@@ -1,7 +1,7 @@
 import "server-only";
 import { cache } from "react";
 import { redirect } from "next/navigation";
-import type { Role } from "@/generated/prisma/enums";
+import type { Role } from "@/generated/prisma";
 import { readSession } from "@/lib/auth/session";
 
 export const getCurrentUser = cache(async () => {

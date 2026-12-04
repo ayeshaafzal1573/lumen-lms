@@ -1,5 +1,5 @@
-import { PrismaLibSql } from "@prisma/adapter-libsql";
-import { PrismaClient } from "@/generated/prisma/client";
+import { PrismaLibSQL } from "@prisma/adapter-libsql/web";
+import { PrismaClient } from "@/generated/prisma";
 
 /*
  * One Prisma client per process, shared via globalThis so hot reloads don't open new connections.
@@ -8,7 +8,7 @@ import { PrismaClient } from "@/generated/prisma/client";
 const globalForPrisma = globalThis as unknown as { prisma?: PrismaClient };
 
 function createClient() {
-  const adapter = new PrismaLibSql({
+  const adapter = new PrismaLibSQL({
     url: process.env.DATABASE_URL ?? "file:./dev.db",
     authToken: process.env.DATABASE_AUTH_TOKEN || undefined,
   });
