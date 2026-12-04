@@ -1,5 +1,5 @@
 import { PrismaLibSQL } from "@prisma/adapter-libsql/web";
-import { PrismaClient } from "@/generated/prisma";
+import { PrismaClient } from "@/generated/prisma/wasm";
 
 /*
  * One Prisma client per process, shared via globalThis so hot reloads don't open new connections.
