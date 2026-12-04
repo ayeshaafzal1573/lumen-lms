@@ -42,14 +42,15 @@ export default async function AppLayout({ children }: { children: React.ReactNod
   const catalog: NavItem = { href: "/courses", label: t("nav.catalog"), icon: <CompassIcon /> };
   const myCourses: NavItem = { href: "/my-courses", label: t("nav.myCourses"), icon: <BookIcon /> };
   const mentor: NavItem = { href: "/mentor", label: t("nav.mentor"), icon: <SparkIcon /> };
+  const rescue: NavItem = { href: "/rescue", label: t("nav.rescue"), icon: <SparkIcon /> };
   const teach: NavItem = { href: "/teach", label: t("nav.teach"), icon: <ChalkIcon /> };
 
   const main: NavItem[] =
     user.role === "PARENT"
       ? [home, mentor, calendar, alerts]
       : user.role === "STUDENT"
-        ? [home, myCourses, mentor, timetable, calendar, catalog, alerts, { href: "/certificates", label: t("nav.certificates"), icon: <AwardIcon /> }]
-        : [home, teach, mentor, timetable, calendar, catalog, alerts];
+        ? [home, myCourses, mentor, rescue, timetable, calendar, catalog, alerts, { href: "/certificates", label: t("nav.certificates"), icon: <AwardIcon /> }]
+        : [home, teach, mentor, rescue, timetable, calendar, catalog, alerts];
 
   const sections: { title?: string; items: NavItem[] }[] = [{ items: main }];
   if (user.role === "ADMIN") {

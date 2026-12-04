@@ -66,11 +66,16 @@ export interface StudentData {
   grades(userId: string, courseId?: string): Promise<GradeRow[]>;
   pendingWork(userId: string, withinDays: number): Promise<PendingWorkRow[]>;
   searchContent(userId: string, query: string, courseId?: string): Promise<CourseExcerpt[]>;
+  attendanceSummary?(userId: string, courseId?: string, days?: number): Promise<{ attended: number; eligible: number; sessions: number }>;
+  assessmentEvidence?(userId: string, courseId?: string): Promise<{ earned: number; possible: number; count: number; ungraded: number }>;
+  supportCase?(userId: string): Promise<{ id: string; status: string; supportScore: number | null; reasons: string[] } | null>;
+  conceptMastery?(userId: string, courseId?: string): Promise<{ conceptId: string; title: string; status: string; score: number | null; evidenceCount: number }[]>;
 }
 
 /* ── Teaching / administration / guardianship surface ──────────────── */
 
 export type CourseHealthRow = {
+  courseId: string;
   courseTitle: string;
   status: string;
   instructorName: string;
@@ -146,6 +151,8 @@ export interface StaffData {
   institution(): Promise<InstitutionRow>;
   children(parentId: string): Promise<ChildRow[]>;
   childWork(parentId: string, withinDays: number): Promise<ChildWorkRow[]>;
+  interventionQueue?(scope: StaffScope, courseId: string): Promise<{ studentName: string; caseId: string; status: string; supportScore: number | null; reasons: string[] }[]>;
+  courseConcepts?(scope: StaffScope, courseId: string): Promise<{ conceptId: string; title: string; mastered: number; developing: number; emerging: number; unknown: number }[]>;
 }
 
 /* ── Tool schemas ──────────────────────────────────────────────────── */
@@ -169,6 +176,46 @@ const searchTool: ToolDefinition = {
       required: ["query"],
       additionalProperties: false,
     },
+  },
+};
+
+const attendanceTool: ToolDefinition = {
+  type: "function",
+  function: {
+    name: "get_attendance_summary",
+    description: "Attendance for the signed-in student in one course over the last N days: attended/eligible sessions.",
+    parameters: {
+      type: "object",
+      properties: { ...courseArg, days: { type: "integer", minimum: 1, maximum: 90, description: "Lookback window in days. Default 30." } },
+      additionalProperties: false,
+    },
+  },
+};
+
+const assessmentTool: ToolDefinition = {
+  type: "function",
+  function: {
+    name: "get_assessment_evidence",
+    description: "Graded assessment evidence for the signed-in student: earned/possible points and ungraded count.",
+    parameters: { type: "object", properties: { ...courseArg }, additionalProperties: false },
+  },
+};
+
+const supportCaseTool: ToolDefinition = {
+  type: "function",
+  function: {
+    name: "get_my_support_case",
+    description: "The signed-in student's current academic support case status, score and reasons, if any.",
+    parameters: { type: "object", properties: {}, additionalProperties: false },
+  },
+};
+
+const conceptMasteryTool: ToolDefinition = {
+  type: "function",
+  function: {
+    name: "get_concept_mastery",
+    description: "Concept mastery for the signed-in student in a course: status, score and evidence count per concept.",
+    parameters: { type: "object", properties: { ...courseArg }, additionalProperties: false },
   },
 };
 
@@ -205,6 +252,10 @@ export const STUDENT_TOOLS: ToolDefinition[] = [
     },
   },
   searchTool,
+  attendanceTool,
+  assessmentTool,
+  supportCaseTool,
+  conceptMasteryTool,
 ];
 
 const courseHealthTool: ToolDefinition = {
@@ -240,6 +291,20 @@ const deadlinesTool: ToolDefinition = {
   },
 };
 
+const interventionQueueTool: ToolDefinition = {
+  type: "function",
+  function: {
+    name: "get_course_intervention_queue",
+    description: "Support cases for a course you teach: students with support suggested, status and reasons.",
+    parameters: {
+      type: "object",
+      properties: { course_id: { type: "string", description: "The course to inspect." } },
+      required: ["course_id"],
+      additionalProperties: false,
+    },
+  },
+};
+
 export const INSTRUCTOR_TOOLS: ToolDefinition[] = [
   courseHealthTool,
   {
@@ -261,6 +326,7 @@ export const INSTRUCTOR_TOOLS: ToolDefinition[] = [
   ungradedTool,
   deadlinesTool,
   searchTool,
+  interventionQueueTool,
 ];
 
 export const ADMIN_TOOLS: ToolDefinition[] = [
@@ -409,7 +475,17 @@ export async function executeTool(name: string, rawArguments: string, ctx: ToolC
       const parsed = rosterArgs.safeParse(args);
       if (!parsed.success) return { ok: false, error: "Invalid arguments: course_id is required." };
       const rows = await staff.roster(scope, parsed.data.course_id);
-      return { ok: true, result: { courseId: parsed.data.course_id, students: rows } };
+      return {
+        ok: true,
+        result: {
+          courseId: parsed.data.course_id,
+          students: rows,
+          note:
+            rows.length === 0
+              ? "No students for that course id. Call get_course_health first and use one of its courseId values."
+              : undefined,
+        },
+      };
     }
     case "get_ungraded_submissions": {
       if (!staff) return staffUnavailable();
@@ -443,6 +519,41 @@ export async function executeTool(name: string, rawArguments: string, ctx: ToolC
       const days = parsed.data.days ?? 14;
       const rows = await staff.childWork(ctx.userId, days);
       return { ok: true, result: { withinDays: days, children: rows } };
+    }
+    case "get_attendance_summary": {
+      const parsed = z.strictObject({ course_id: z.string().min(1).max(64).optional(), days: z.number().int().min(1).max(90).optional() }).safeParse(args);
+      if (!parsed.success) return { ok: false, error: "Invalid arguments." };
+      if (!ctx.data.attendanceSummary) return { ok: false, error: "Attendance data unavailable." };
+      const res = await ctx.data.attendanceSummary(ctx.userId, parsed.data.course_id, parsed.data.days ?? 30);
+      return { ok: true, result: res };
+    }
+    case "get_assessment_evidence": {
+      const parsed = z.strictObject({ course_id: z.string().min(1).max(64).optional() }).safeParse(args);
+      if (!parsed.success) return { ok: false, error: "Invalid arguments." };
+      if (!ctx.data.assessmentEvidence) return { ok: false, error: "Assessment data unavailable." };
+      const res = await ctx.data.assessmentEvidence(ctx.userId, parsed.data.course_id);
+      return { ok: true, result: res };
+    }
+    case "get_my_support_case": {
+      if (!ctx.data.supportCase) return { ok: false, error: "Support case data unavailable." };
+      const res = await ctx.data.supportCase(ctx.userId);
+      return { ok: true, result: res ?? { status: "NONE" } };
+    }
+    case "get_concept_mastery": {
+      const parsed = z.strictObject({ course_id: z.string().min(1).max(64).optional() }).safeParse(args);
+      if (!parsed.success) return { ok: false, error: "Invalid arguments." };
+      if (!ctx.data.conceptMastery) return { ok: false, error: "Mastery data unavailable." };
+      const res = await ctx.data.conceptMastery(ctx.userId, parsed.data.course_id);
+      return { ok: true, result: { concepts: res } };
+    }
+    case "get_course_intervention_queue": {
+      if (!staff) return staffUnavailable();
+      const parsed = z.strictObject({ course_id: z.string().min(1).max(64) }).safeParse(args);
+      if (!parsed.success) return { ok: false, error: "Invalid arguments: course_id required." };
+      if (!staff.interventionQueue) return { ok: false, error: "Intervention queue unavailable." };
+      const scope: StaffScope = { role, userId: ctx.userId };
+      const rows = await staff.interventionQueue(scope, parsed.data.course_id);
+      return { ok: true, result: { courseId: parsed.data.course_id, cases: rows } };
     }
     default:
       return { ok: false, error: `Unknown tool: ${name}` };

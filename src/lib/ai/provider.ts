@@ -1,9 +1,7 @@
 /*
- * A tiny provider-compatible tool-calling client (OpenAI "chat completions" shape).
+ * Provider-compatible tool-calling clients (OpenAI chat completions + Gemini).
  *
- * Why not an SDK? The agent loop needs three things — messages, tool schemas and a timeout —
- * and fetch gives them without another dependency. Any OpenAI-compatible endpoint works by
- * pointing LUMEN_AI_BASE_URL at it, so the model stays a server-side configuration choice.
+ * The agent loop only depends on the `ChatModel` interface, so providers are swappable.
  */
 import type { AiConfig } from "./config";
 
@@ -22,13 +20,14 @@ export type ModelMessage =
 
 export type AssistantTurn = { content: string | null; toolCalls: ToolCall[] };
 
-/** The only thing the agent loop knows about the model — swapped for a fake in tests. */
 export interface ChatModel {
   complete(messages: ModelMessage[], tools: ToolDefinition[], signal?: AbortSignal): Promise<AssistantTurn>;
 }
 
 export class AiUnavailableError extends Error {}
 export class AiTimeoutError extends Error {}
+
+/* ── OpenAI-compatible ─────────────────────────────────────────────── */
 
 type WireMessage = Record<string, unknown>;
 
@@ -54,35 +53,34 @@ function toWire(message: ModelMessage): WireMessage {
   return { role: message.role, content: message.content };
 }
 
-export function createChatModel(config: AiConfig, fetchImpl: typeof fetch = fetch): ChatModel {
+function createOpenAiChatModel(config: AiConfig, fetchImpl: typeof fetch = fetch): ChatModel {
   return {
     async complete(messages, tools, signal) {
       const controller = new AbortController();
       const timer = setTimeout(() => controller.abort(new Error("timeout")), config.timeoutMs);
       const forwardAbort = () => controller.abort();
       signal?.addEventListener("abort", forwardAbort);
-      try {
-        const response = await fetchImpl(`${config.baseUrl}/chat/completions`, {
+      const send = () =>
+        fetchImpl(`${config.baseUrl}/chat/completions`, {
           method: "POST",
-          headers: {
-            "content-type": "application/json",
-            authorization: `Bearer ${config.apiKey}`,
-          },
+          headers: { "content-type": "application/json", authorization: `Bearer ${config.apiKey}` },
           body: JSON.stringify({
             model: config.model,
             messages: messages.map(toWire),
-            // Some providers reject an empty tools array, so only send it when there are tools.
             ...(tools.length > 0 ? { tools, tool_choice: "auto" } : {}),
             temperature: 0.2,
-            // Small cap: a shorter answer is both cheaper and noticeably faster on slow models.
             max_tokens: 800,
           }),
           signal: controller.signal,
         });
+      try {
+        let response = await send();
+        if ((response.status === 429 || response.status === 503) && !controller.signal.aborted) {
+          await new Promise((resolve) => setTimeout(resolve, 700));
+          if (!controller.signal.aborted) response = await send();
+        }
         if (!response.ok) throw new AiUnavailableError(`Model request failed with status ${response.status}`);
-        const data = (await response.json()) as {
-          choices?: { message?: { content?: unknown; tool_calls?: unknown } }[];
-        };
+        const data = (await response.json()) as { choices?: { message?: { content?: unknown; tool_calls?: unknown } }[] };
         const message = data.choices?.[0]?.message ?? {};
         const rawCalls = Array.isArray(message.tool_calls) ? message.tool_calls : [];
         const toolCalls: ToolCall[] = rawCalls.flatMap((raw: unknown) => {
@@ -90,13 +88,7 @@ export function createChatModel(config: AiConfig, fetchImpl: typeof fetch = fetc
           const name = typeof call?.function?.name === "string" ? call.function.name : "";
           if (!name) return [];
           const args = call.function?.arguments;
-          return [
-            {
-              id: typeof call.id === "string" ? call.id : `call_${name}`,
-              name,
-              arguments: typeof args === "string" ? args : JSON.stringify(args ?? {}),
-            },
-          ];
+          return [{ id: typeof call.id === "string" ? call.id : `call_${name}`, name, arguments: typeof args === "string" ? args : JSON.stringify(args ?? {}) }];
         });
         return { content: typeof message.content === "string" ? message.content : null, toolCalls };
       } catch (error) {
@@ -109,4 +101,112 @@ export function createChatModel(config: AiConfig, fetchImpl: typeof fetch = fetc
       }
     },
   };
+}
+
+/* ── Gemini (REST, function calling) ──────────────────────────────── */
+
+function toGeminiRole(role: ModelMessage["role"]): string {
+  if (role === "assistant") return "model";
+  if (role === "tool") return "user"; // tool results go back as user parts with functionResponse
+  return "user";
+}
+
+function toGeminiParts(message: ModelMessage): unknown[] {
+  if (message.role === "assistant") {
+    const parts: unknown[] = [];
+    if (message.content) parts.push({ text: message.content });
+    for (const call of message.toolCalls) {
+      let args: unknown = {};
+      try { args = JSON.parse(call.arguments || "{}"); } catch { args = {}; }
+      parts.push({ functionCall: { name: call.name, args } });
+    }
+    if (parts.length === 0) parts.push({ text: "" });
+    return parts;
+  }
+  if (message.role === "tool") {
+    let result: unknown = {};
+    try { result = JSON.parse(message.content); } catch { result = { text: message.content }; }
+    return [{ functionResponse: { name: message.name, response: { result } } }];
+  }
+  return [{ text: message.content }];
+}
+
+function createGeminiChatModel(config: AiConfig, fetchImpl: typeof fetch = fetch): ChatModel {
+  return {
+    async complete(messages, tools, signal) {
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(new Error("timeout")), config.timeoutMs);
+      const forwardAbort = () => controller.abort();
+      signal?.addEventListener("abort", forwardAbort);
+
+      // Gemini uses a systemInstruction separate from contents.
+      const systemMessages = messages.filter((m) => m.role === "system");
+      const contents = messages
+        .filter((m) => m.role !== "system")
+        .map((m) => ({ role: toGeminiRole(m.role), parts: toGeminiParts(m) }));
+
+      const body: Record<string, unknown> = {
+        contents,
+        generationConfig: { temperature: 0.2, maxOutputTokens: 800 },
+      };
+      if (systemMessages.length > 0) {
+        body.systemInstruction = { parts: systemMessages.map((m) => ({ text: m.content })) };
+      }
+      if (tools.length > 0) {
+        body.tools = [
+          {
+            functionDeclarations: tools.map((t) => ({
+              name: t.function.name,
+              description: t.function.description,
+              parameters: t.function.parameters,
+            })),
+          },
+        ];
+      }
+
+      const url = `${config.baseUrl}/models/${encodeURIComponent(config.model)}:generateContent?key=${encodeURIComponent(config.apiKey)}`;
+      const send = () =>
+        fetchImpl(url, {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify(body),
+          signal: controller.signal,
+        });
+
+      try {
+        let response = await send();
+        if ((response.status === 429 || response.status === 503) && !controller.signal.aborted) {
+          await new Promise((resolve) => setTimeout(resolve, 700));
+          if (!controller.signal.aborted) response = await send();
+        }
+        if (!response.ok) throw new AiUnavailableError(`Model request failed with status ${response.status}`);
+        const data = (await response.json()) as {
+          candidates?: { content?: { parts?: unknown[] } }[];
+        };
+        const parts = data.candidates?.[0]?.content?.parts ?? [];
+        const textParts = parts.filter((p: any) => typeof p?.text === "string").map((p: any) => p.text).join("");
+        const calls = parts
+          .map((p: any) => p?.functionCall)
+          .filter(Boolean)
+          .map((fc: any, idx: number) => ({
+            id: `gemini_${fc.name}_${idx}`,
+            name: String(fc.name),
+            arguments: JSON.stringify(fc.args ?? {}),
+          }));
+        return { content: textParts || null, toolCalls: calls };
+      } catch (error) {
+        if (error instanceof AiUnavailableError) throw error;
+        if (controller.signal.aborted) throw new AiTimeoutError("The model request timed out.");
+        throw new AiUnavailableError("The model could not be reached.");
+      } finally {
+        clearTimeout(timer);
+        signal?.removeEventListener("abort", forwardAbort);
+      }
+    },
+  };
+}
+
+export function createChatModel(config: AiConfig, fetchImpl: typeof fetch = fetch): ChatModel {
+  if (config.provider === "gemini") return createGeminiChatModel(config, fetchImpl);
+  return createOpenAiChatModel(config, fetchImpl);
 }

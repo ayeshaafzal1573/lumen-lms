@@ -145,6 +145,7 @@ export function prismaStaffData(): StaffData {
         const lessonCount = lessonsByCourse.get(course.id) ?? 0;
         const grade = gradeByCourse.get(course.id);
         return {
+          courseId: course.id,
           courseTitle: course.title,
           status: course.status,
           instructorName: course.instructor.name,

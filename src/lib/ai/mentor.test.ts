@@ -6,7 +6,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { AssistantTurn, ChatModel, ModelMessage, ToolDefinition } from "./provider";
 import { AiOutputError, parseMentorOutput, runMentor, type MentorContext } from "./mentor";
-import { executeTool, type StudentData } from "./tools";
+import { executeTool, toolsForRole, type StaffData, type StudentData } from "./tools";
 
 class ScriptedModel implements ChatModel {
   calls: { messages: ModelMessage[]; tools: ToolDefinition[] }[] = [];
@@ -202,6 +202,100 @@ test("rejects an unusable plan shape", () => {
   const tooMany = JSON.parse(VALID_ANSWER) as { study_plan: { tasks: unknown[] } };
   tooMany.study_plan.tasks = Array.from({ length: 7 }, () => ({ title: "Task", detail: "", duration_minutes: 15 }));
   assert.equal(parseMentorOutput(JSON.stringify(tooMany)), null);
+});
+
+function fakeStaff(): StaffData {
+  return {
+    async courseHealth() {
+      return [
+        {
+          courseId: "c1",
+          courseTitle: "Databases",
+          status: "PUBLISHED",
+          instructorName: "Sara Ahmed",
+          students: 18,
+          lessons: 10,
+          avgLessonPct: 55,
+          avgGrade: 61,
+          ungraded: 4,
+          studentsWithOverdue: 3,
+        },
+      ];
+    },
+    async roster(scope, courseId) {
+      return [
+        {
+          studentName: "Ali Raza",
+          lessonPct: 20,
+          lessonsDone: 2,
+          lessonsTotal: 10,
+          avgGrade: 41,
+          missingAssignments: 3,
+          lastActiveAt: null,
+        },
+      ];
+    },
+    async ungraded() {
+      return [
+        { studentName: "Ali Raza", courseTitle: "Databases", assignmentTitle: "Lab 2", submittedAt: "2026-12-02T10:00:00.000Z", daysWaiting: 2 },
+      ];
+    },
+    async deadlines() {
+      return [];
+    },
+    async searchContent() {
+      return [];
+    },
+    async institution() {
+      return {
+        students: 40,
+        instructors: 4,
+        admins: 1,
+        parents: 6,
+        publishedCourses: 5,
+        draftCourses: 2,
+        enrollments: 120,
+        ungradedSubmissions: 9,
+        assignmentsWithNoSubmissions: 3,
+      };
+    },
+    async children() {
+      return [{ studentName: "Ali Raza", courses: [], missingWork: 2, average: 41 }];
+    },
+    async childWork() {
+      return [{ studentName: "Ali Raza", items: [] }];
+    },
+  };
+}
+
+test("gives each role only its own tool set", () => {
+  const names = (role: "STUDENT" | "INSTRUCTOR" | "ADMIN" | "PARENT") => toolsForRole(role).map((tool) => tool.function.name);
+  assert.deepEqual(names("STUDENT"), ["get_student_progress", "get_student_grades", "get_pending_assignments", "search_course_content", "get_attendance_summary", "get_assessment_evidence", "get_my_support_case", "get_concept_mastery"]);
+  assert.ok(names("INSTRUCTOR").includes("get_course_roster"));
+  assert.ok(names("ADMIN").includes("get_institution_overview"));
+  assert.ok(names("PARENT").includes("get_children_overview"));
+  assert.equal(names("ADMIN").includes("get_student_grades"), false);
+  assert.equal(names("PARENT").includes("get_course_roster"), false);
+});
+
+test("refuses a staff tool to a student even when the model asks for it", async () => {
+  const { data, calls } = makeData();
+  const outcome = await executeTool("get_ungraded_submissions", "{}", { userId: "student-1", data });
+  assert.equal(outcome.ok, false);
+  assert.deepEqual(calls, []);
+});
+
+test("answers an instructor with instructor tools and never a study plan", async () => {
+  const { data } = makeData();
+  const model = new ScriptedModel([
+    toolTurn({ name: "get_ungraded_submissions", args: {} }),
+    { content: VALID_ANSWER, toolCalls: [] },
+  ]);
+  const answer = await runMentor(context({ data, model, role: "INSTRUCTOR", staff: fakeStaff() }));
+
+  assert.deepEqual(answer.toolCalls, ["get_ungraded_submissions"]);
+  assert.equal(answer.plan, null, "only a student can save a plan");
+  assert.equal(model.calls[0]?.tools.some((tool) => tool.function.name === "get_course_roster"), true);
 });
 
 test("tells the model who is signed in and which language to answer in", async () => {

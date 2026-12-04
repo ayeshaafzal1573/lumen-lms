@@ -28,15 +28,16 @@ export default async function MentorPage() {
             take: 12,
           })
           .then((rows) => rows.map((row) => row.course))
-      : user.role === "PARENT"
-        ? Promise.resolve([])
-        : prisma.course
-            .findMany({
-              where: user.role === "INSTRUCTOR" ? { instructorId: user.id } : undefined,
-              select: { id: true, title: true },
-              orderBy: { title: "asc" },
-              take: 20,
-            }),
+      : user.role === "INSTRUCTOR"
+        ? prisma.course.findMany({
+            where: { instructorId: user.id },
+            select: { id: true, title: true },
+            orderBy: { title: "asc" },
+            take: 20,
+          })
+        :
+          // Admins work institution-wide and guardians have no courses, so neither gets a picker.
+          Promise.resolve([]),
     isStudent
       ? prisma.studyPlan.findMany({
           where: { userId: user.id, status: "SAVED" },

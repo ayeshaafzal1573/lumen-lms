@@ -54,7 +54,8 @@ in `src/lib/ai/`. Design notes and the repository audit are in
 [docs/lumen-ai-phase-0.md](docs/lumen-ai-phase-0.md).
 
 ```bash
-npm test        # agent + confirmation tests (node:test, no API key needed)
+npm test        # agent + confirmation + rescue tests (node:test, no API key needed)
+npm run db:seed-rescue  # synthetic concept graph + demo support case
 ```
 
 ## Deploy to Google Cloud Run

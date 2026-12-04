@@ -20,11 +20,12 @@ type Answer = {
   requiresConfirmation: boolean;
 };
 
-type ErrorKind = "unavailable" | "timeout" | "rate" | "generic";
+type ErrorKind = "unavailable" | "busy" | "timeout" | "rate" | "generic";
 type Turn = { id: number; question: string; answer?: Answer; error?: ErrorKind; saved?: boolean; saveError?: "expired" | "generic" };
 
 const ERROR_KEY = {
   unavailable: "mentor.error.unavailable",
+  busy: "mentor.error.busy",
   timeout: "mentor.error.timeout",
   rate: "mentor.error.rate",
   generic: "mentor.error.generic",
@@ -67,8 +68,18 @@ export function AiMentor({
         const answer = (await response.json()) as Answer;
         setTurns((prev) => prev.map((turn) => (turn.id === id ? { ...turn, answer } : turn)));
       } else {
+        // 503 covers both "no key configured" and "model busy", so read the code, not the status.
+        const payload = (await response.json().catch(() => null)) as { error?: string } | null;
         const error: ErrorKind =
-          response.status === 503 ? "unavailable" : response.status === 504 ? "timeout" : response.status === 429 ? "rate" : "generic";
+          response.status === 503
+            ? payload?.error === "ai_unavailable"
+              ? "unavailable"
+              : "busy"
+            : response.status === 504
+              ? "timeout"
+              : response.status === 429
+                ? "rate"
+                : "generic";
         setTurns((prev) => prev.map((turn) => (turn.id === id ? { ...turn, error } : turn)));
       }
     } catch {
@@ -115,7 +126,7 @@ export function AiMentor({
             <div className="mx-auto mb-3 inline-flex size-12 items-center justify-center rounded-2xl bg-mint-soft text-mint-ink">
               <SparkIcon />
             </div>
-            <p className="text-sm text-muted">{t("mentor.empty")}</p>
+            <p className="text-sm text-muted">{isStudent ? t("mentor.empty") : t("mentor.empty.staff")}</p>
             <div className="mt-4 flex flex-wrap justify-center gap-2">
               {suggestions.map((suggestion) => (
                 <button key={suggestion} type="button" className={buttonClass({ variant: "secondary", size: "sm" })} onClick={() => ask(suggestion)}>
@@ -300,8 +311,8 @@ export function AiMentor({
           <input
             value={input}
             onChange={(event) => setInput(event.target.value)}
-            placeholder={t("mentor.placeholder")}
-            aria-label={t("mentor.placeholder")}
+            placeholder={isStudent ? t("mentor.placeholder") : t("mentor.placeholder.staff")}
+            aria-label={isStudent ? t("mentor.placeholder") : t("mentor.placeholder.staff")}
             maxLength={1000}
             className="h-11 min-w-0 flex-1 rounded-xl border border-line bg-card px-3.5 text-sm text-ink placeholder:text-faint focus:border-mint focus:ring-4 focus:ring-mint/25 focus:outline-none"
           />
